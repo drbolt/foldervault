@@ -1,0 +1,9 @@
+// Build settings for FolderVault (Debug and Release).
+
+PRODUCT_BUNDLE_IDENTIFIER = com.chase.FolderVault
+DEVELOPMENT_TEAM = 52CH463JMS
+
+// Your Google OAuth client ID goes in Secrets.xcconfig next to this file.
+// That file is git-ignored. Copy Secrets.example.xcconfig to start.
+GOOGLE_CLIENT_ID =
+#include? "Secrets.xcconfig"

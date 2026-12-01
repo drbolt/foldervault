@@ -1,0 +1,11 @@
+# Your Google OAuth client ID
+Config/Secrets.xcconfig
+
+# Xcode and SwiftPM build output
+build/
+DerivedData/
+.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+.DS_Store
