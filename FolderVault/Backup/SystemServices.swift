@@ -61,6 +61,10 @@ enum LoginItem {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        AppModel.current?.installStatusBar()
+    }
+
     /// Keep running in the menu bar after the window closes, so scheduled backups still happen.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false

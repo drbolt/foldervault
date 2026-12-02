@@ -15,18 +15,6 @@ struct FolderVaultApp: App {
         .defaultSize(width: 1240, height: 760)
         .commands { AppCommands(app: app) }
 
-        MenuBarExtra {
-            MenuBarPanel()
-                .environment(app)
-                .modelContainer(app.container)
-        } label: {
-            // The label reads the backups too (to show the "needs attention" icon), so it needs the database.
-            MenuBarLabel()
-                .environment(app)
-                .modelContainer(app.container)
-        }
-        .menuBarExtraStyle(.window)
-
         Settings {
             SettingsView()
                 .environment(app)

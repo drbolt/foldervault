@@ -64,6 +64,12 @@ enum Formatting {
         count.formatted(.byteCount(style: .file))
     }
 
+    /// Binary (1024-based) byte count matching Google Drive's storage quota display (e.g. 15 GB, 2 TB).
+    static func driveStorage(_ count: Int64) -> String {
+        if count <= 0 { return "0 KB" }
+        return count.formatted(.byteCount(style: .binary))
+    }
+
     /// Finder-style dates: "Today at 3:41 PM", "Yesterday at 9:02 AM", or "Nov 3, 2026 at 8:15 AM".
     static func date(_ date: Date) -> String {
         let calendar = Calendar.current

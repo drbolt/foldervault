@@ -27,9 +27,6 @@ struct BrowserView: View {
             placement: .toolbar,
             prompt: browser.activeSide == .local ? "Search This Folder" : "Search Google Drive"
         )
-        .overlay(alignment: .bottom) {
-            ActivityPill()
-        }
         .navigationTitle(browser.active.location.title)
         .navigationSubtitle(browser.activeSide == .local ? "This Mac" : "Google Drive")
         .alert(

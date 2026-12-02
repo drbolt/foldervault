@@ -4,6 +4,7 @@ import SwiftUI
 struct MainWindow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
     @Query(sort: \BackupJob.createdAt) private var jobs: [BackupJob]
 
     var body: some View {
@@ -45,7 +46,10 @@ struct MainWindow: View {
             Text(alert.message)
         }
         .frame(minWidth: 960, minHeight: 560)
-        .onAppear { app.openMainWindow = { openWindow(id: "main") } }
+        .onAppear {
+            app.openMainWindow = { openWindow(id: "main") }
+            app.openSettingsWindow = { openSettings() }
+        }
     }
 
     @ViewBuilder private var detail: some View {

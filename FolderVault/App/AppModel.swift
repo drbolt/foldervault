@@ -26,6 +26,7 @@ final class AppModel {
 
     private(set) var accountState: AccountState
     private(set) var about: DriveAbout?
+    private(set) var menuBarNeedsAttention = false
     var selection: SidebarItem? = .browse
     var showInspector = false
     var isAddingBackup = false
@@ -42,6 +43,10 @@ final class AppModel {
     let scheduler: BackupScheduler
     let notifier: Notifier
     @ObservationIgnored var openMainWindow: (() -> Void)?
+    @ObservationIgnored var openSettingsWindow: (() -> Void)?
+    @ObservationIgnored var closeMenuBarPopover: (() -> Void)?
+    @ObservationIgnored private var statusBar: StatusBarController?
+    @ObservationIgnored private var lastAboutRefresh: Date = .distantPast
 
     /// The running app's model, for the app delegate (which SwiftUI creates separately).
     static weak var current: AppModel?
@@ -71,17 +76,30 @@ final class AppModel {
         scheduler = BackupScheduler(container: container, coordinator: backups)
         DragExport.shared.setDrive(drive)
 
-        transfers.onFinished = { [weak self] transfer in self?.browser.transferFinished(into: transfer.destination) }
+        transfers.onFinished = { [weak self] transfer in
+            self?.browser.transferFinished(into: transfer.destination)
+            if case .drive = transfer.destination {
+                Task { await self?.refreshAbout(force: true) }
+            }
+        }
         transfers.onError = { [weak self] error in self?.noteAuthenticationProblem(error) }
         backups.onAuthenticationFailure = { [weak self] in self?.accountState = .needsSignInAgain }
         backups.onRunFinished = { [weak self] in
+            self?.refreshMenuBarAttention()
             self?.scheduler.reschedule()
-            Task { await self?.refreshAbout() }
+            Task { await self?.refreshAbout(force: true) }
         }
         browser.onError = { [weak self] error, title in self?.present(error, title: title) }
+        browser.onDriveMutation = { [weak self] in Task { await self?.refreshAbout(force: true) } }
         browser.drive.onError = { [weak self] error in self?.noteAuthenticationProblem(error) }
         scheduler.canRun = { [weak self] in self?.accountState == .signedIn }
         notifier.onOpen = { [weak self] in self?.showMainWindow() }
+
+        _ = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in await self?.refreshAbout() }
+        }
 
         Self.current = self
         #if DEBUG
@@ -110,14 +128,26 @@ final class AppModel {
 
     private func start() async {
         backups.cleanupOrphanedRuns()
+        refreshMenuBarAttention()
+        installStatusBar()
         if let auth {
             accountState = await auth.hasSavedSignIn ? .signedIn : .signedOut
             if accountState == .signedIn {
                 browser.signedIn()
-                await refreshAbout()
+                await refreshAbout(force: true)
             }
         }
         scheduler.start()
+    }
+
+    func installStatusBar() {
+        guard statusBar == nil else { return }
+        statusBar = StatusBarController(app: self)
+    }
+
+    func refreshMenuBarAttention() {
+        let jobs = (try? container.mainContext.fetch(FetchDescriptor<BackupJob>())) ?? []
+        menuBarNeedsAttention = jobs.contains(where: \.needsAttention)
     }
 
     // MARK: Account
@@ -140,7 +170,7 @@ final class AppModel {
             accountState = .signedIn
             browser.signedIn()
             scheduler.reschedule()
-            await refreshAbout()
+            await refreshAbout(force: true)
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
             accountState = .signedOut
         } catch {
@@ -154,14 +184,17 @@ final class AppModel {
         transfers.cancelAll()
         await auth?.signOut()
         about = nil
+        lastAboutRefresh = .distantPast
         accountState = .signedOut
         browser.signedOut()
     }
 
-    func refreshAbout() async {
+    func refreshAbout(force: Bool = false) async {
         guard let drive, isSignedIn else { return }
+        if !force, Date.now.timeIntervalSince(lastAboutRefresh) < 30 { return }
         do {
             about = try await drive.about()
+            lastAboutRefresh = .now
         } catch {
             noteAuthenticationProblem(error)
         }
@@ -207,6 +240,7 @@ final class AppModel {
         if selection == .backup(jobID) { selection = .browse }
         container.mainContext.delete(job)
         try? container.mainContext.save()
+        refreshMenuBarAttention()
         Task { await backups.forgetIndex(for: jobID) }
         scheduler.reschedule()
     }
@@ -226,6 +260,7 @@ final class AppModel {
     /// ⌘Q: closes FolderVault's windows and takes it out of the Dock. It keeps running in the
     /// menu bar, so scheduled backups still happen. `showMainWindow()` brings it back.
     func moveToMenuBar() {
+        closeMenuBarPopover?()
         // Leave the menu bar panel alone; it's a panel, not a titled window.
         for window in NSApp.windows where window.isVisible && window.styleMask.contains(.titled) && !(window is NSPanel) {
             window.close()
@@ -235,6 +270,7 @@ final class AppModel {
     }
 
     func showMainWindow() {
+        closeMenuBarPopover?()
         if NSApp.activationPolicy() != .regular {
             NSApp.setActivationPolicy(.regular)
         }
@@ -244,6 +280,16 @@ final class AppModel {
             window.makeKeyAndOrderFront(nil)
         } else {
             openMainWindow?()
+        }
+    }
+
+    func showSettingsWindow() {
+        closeMenuBarPopover?()
+        NSApp.activate()
+        if let openSettingsWindow {
+            openSettingsWindow()
+        } else {
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }
     }
 }

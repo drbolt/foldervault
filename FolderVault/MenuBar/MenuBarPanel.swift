@@ -1,28 +1,127 @@
+import AppKit
+import Observation
 import SwiftData
 import SwiftUI
 
-/// The menu bar icon. It changes while a backup runs or after one fails.
-struct MenuBarLabel: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.openWindow) private var openWindow
-    @Query private var jobs: [BackupJob]
+/// Owns the macOS menu bar icon (`NSStatusItem`) and its non-activating popover (`NSPopover`).
+/// Unlike SwiftUI's `MenuBarExtra(.window)`, showing an `NSPopover` from a status item does not
+/// activate the application, so clicking the menu bar icon never pulls the main window forward.
+@MainActor
+final class StatusBarController: NSObject, NSPopoverDelegate {
+    private let app: AppModel
+    private let statusItem: NSStatusItem
+    private let popover: NSPopover
+    private var globalMouseMonitor: Any?
+    private var localKeyMonitor: Any?
+    private var currentSymbol: String?
 
-    var body: some View {
-        Image(nsImage: Self.icon(symbol))
-            .onAppear {
-                // The menu bar icon is always alive, so it can reopen the main window later.
-                app.openMainWindow = { openWindow(id: "main") }
-            }
+    init(app: AppModel) {
+        self.app = app
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        popover = NSPopover()
+        super.init()
+
+        popover.behavior = .transient
+        popover.animates = true
+        popover.delegate = self
+
+        let hosting = NSHostingController(
+            rootView: MenuBarPanel()
+                .environment(app)
+                .modelContainer(app.container)
+        )
+        hosting.sizingOptions = .preferredContentSize
+        popover.contentViewController = hosting
+
+        if let button = statusItem.button {
+            button.target = self
+            button.action = #selector(togglePopover(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+
+        app.closeMenuBarPopover = { [weak self] in self?.closePopover() }
+        updateIcon()
+        observeIconState()
     }
 
-    private var symbol: String {
+    @objc private func togglePopover(_ sender: AnyObject?) {
+        if popover.isShown {
+            closePopover()
+        } else {
+            showPopover()
+        }
+    }
+
+    private func showPopover() {
+        guard let button = statusItem.button else { return }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        startDismissMonitors()
+    }
+
+    func closePopover() {
+        guard popover.isShown else { return }
+        popover.performClose(nil)
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        stopDismissMonitors()
+    }
+
+    private func startDismissMonitors() {
+        stopDismissMonitors()
+        // When the app isn't active, AppKit's `.transient` behavior alone may not catch clicks in other apps.
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            Task { @MainActor in self?.closePopover() }
+        }
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode == 53 { // Esc
+                self?.closePopover()
+                return nil
+            }
+            return event
+        }
+    }
+
+    private func stopDismissMonitors() {
+        if let globalMouseMonitor {
+            NSEvent.removeMonitor(globalMouseMonitor)
+            self.globalMouseMonitor = nil
+        }
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor)
+            self.localKeyMonitor = nil
+        }
+    }
+
+    private func observeIconState() {
+        withObservationTracking {
+            _ = app.backups.isAnyRunning
+            _ = app.transfers.active
+            _ = app.backups.pendingApproval
+            _ = app.menuBarNeedsAttention
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.updateIcon()
+                self.observeIconState()
+            }
+        }
+    }
+
+    private var symbolName: String {
         if app.backups.isAnyRunning || !app.transfers.active.isEmpty { return "arrow.triangle.2.circlepath.icloud.fill" }
-        if app.backups.pendingApproval != nil || jobs.contains(where: \.needsAttention) { return "exclamationmark.icloud.fill" }
+        if app.backups.pendingApproval != nil || app.menuBarNeedsAttention { return "exclamationmark.icloud.fill" }
         return "icloud.fill"
     }
 
+    private func updateIcon() {
+        let symbol = symbolName
+        guard symbol != currentSymbol else { return }
+        currentSymbol = symbol
+        statusItem.button?.image = Self.icon(symbol)
+    }
+
     /// The menu bar draws symbols at the menu bar font size. Ours is drawn 10% larger.
-    /// SwiftUI ignores size modifiers in a menu bar label, so the size goes into the image itself.
     private static func icon(_ name: String) -> NSImage {
         let pointSize = NSFont.menuBarFont(ofSize: 0).pointSize * 1.1
         let configuration = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
@@ -36,7 +135,6 @@ struct MenuBarLabel: View {
 /// The panel that opens from the menu bar icon.
 struct MenuBarPanel: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.openSettings) private var openSettings
     @Query(sort: \BackupJob.createdAt) private var jobs: [BackupJob]
     @AppStorage(Preferences.pauseSchedules) private var pauseSchedules = false
 
@@ -121,10 +219,7 @@ struct MenuBarPanel: View {
                     app.scheduler.reschedule()
                 }
                 Button("Open FolderVault", systemImage: "macwindow") { app.showMainWindow() }
-                Button("Settings…", systemImage: "gearshape") {
-                    NSApp.activate()
-                    openSettings()
-                }
+                Button("Settings…", systemImage: "gearshape") { app.showSettingsWindow() }
             }
             .buttonStyle(.borderless)
 

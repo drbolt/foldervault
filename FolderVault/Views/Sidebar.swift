@@ -43,14 +43,19 @@ struct Sidebar: View {
                         .selectionDisabled()
                 }
             } header: {
-                HStack {
+                HStack(spacing: 6) {
                     Text("Backups")
+                    Spacer()
                     if pauseSchedules, !jobs.isEmpty {
-                        Spacer()
                         Text("Paused")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
+                    Button("Add Backup…", systemImage: "plus") { app.beginAddBackup() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .disabled(app.configuration == nil)
+                        .help("Add Backup…")
                 }
             }
         }
@@ -105,13 +110,9 @@ private struct BackupSidebarRow: View {
 }
 
 private struct SidebarFooter: View {
-    @Environment(AppModel.self) private var app
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button("Add Backup…", systemImage: "plus") { app.beginAddBackup() }
-                .buttonStyle(.borderless)
-                .disabled(app.configuration == nil)
+            ActivityPill()
             AccountSummary()
         }
         .padding(.horizontal, 16)
@@ -164,22 +165,26 @@ struct AccountSummary: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    if let used = about.storageQuota.usage {
+                    if let used = about.storageQuota.usage ?? about.storageQuota.usageInDrive {
                         if let limit = about.storageQuota.limit, limit > 0 {
-                            let ratio = Double(used) / Double(limit)
-                            ProgressView(value: min(Double(used), Double(limit)), total: Double(limit))
+                            let ratio = min(max(Double(used) / Double(limit), 0), 1)
+                            ProgressView(value: ratio)
+                                .progressViewStyle(.linear)
                                 .controlSize(.mini)
                                 .tint(quotaTint(for: ratio))
-                            Text("\(Formatting.bytes(used)) of \(Formatting.bytes(limit)) used")
+                            Text("\(Formatting.driveStorage(used)) of \(Formatting.driveStorage(limit)) used")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
+                                .monospacedDigit()
                         } else {
-                            Text("\(Formatting.bytes(used)) used")
+                            Text("\(Formatting.driveStorage(used)) used")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
+                                .monospacedDigit()
                         }
                     }
                 }
+                .help(storageHelp(for: about.storageQuota))
             } else {
                 Label("Google Drive", systemImage: "person.crop.circle.fill")
                     .font(.caption)
@@ -203,6 +208,23 @@ struct AccountSummary: View {
         if ratio >= 0.95 { return .red }
         if ratio >= 0.85 { return .orange }
         return .accentColor
+    }
+
+    private func storageHelp(for quota: DriveAbout.StorageQuota) -> String {
+        var parts: [String] = []
+        if let usage = quota.usage, let limit = quota.limit, limit > 0 {
+            let pct = Int(((Double(usage) / Double(limit)) * 100).rounded())
+            parts.append("Google account storage: \(Formatting.driveStorage(usage)) of \(Formatting.driveStorage(limit)) (\(pct)%)")
+        } else if let usage = quota.usage {
+            parts.append("Google account storage: \(Formatting.driveStorage(usage)) used")
+        }
+        if let driveUsage = quota.usageInDrive {
+            parts.append("Google Drive: \(Formatting.driveStorage(driveUsage))")
+        }
+        if let trashUsage = quota.usageInDriveTrash, trashUsage > 0 {
+            parts.append("Drive Trash: \(Formatting.driveStorage(trashUsage))")
+        }
+        return parts.joined(separator: "\n")
     }
 }
 

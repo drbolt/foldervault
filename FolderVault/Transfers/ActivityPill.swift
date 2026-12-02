@@ -70,40 +70,46 @@ struct ActivityPill: View {
 
     var body: some View {
         let summary = summary
-        GlassEffectContainer {
+        Group {
             if let summary {
-                Button {
-                    app.showInspector = true
-                } label: {
-                    HStack(spacing: 10) {
-                        if summary.needsAttention {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.orange)
-                                .frame(width: 16, height: 16)
-                        } else {
-                            ProgressRing(fraction: summary.fraction)
+                GlassEffectContainer {
+                    Button {
+                        app.showInspector = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            if summary.needsAttention {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                                    .frame(width: 16, height: 16)
+                            } else {
+                                ProgressRing(fraction: summary.fraction)
+                            }
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(summary.title)
+                                    .font(.callout.weight(.medium))
+                                    .lineLimit(1)
+                                Text(summary.detail)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .monospacedDigit()
+                            }
+                            Spacer(minLength: 0)
                         }
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(summary.title)
-                                .font(.callout.weight(.medium))
-                            Text(summary.detail)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.capsule)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .contentShape(.capsule)
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .help("Show activity in the inspector")
                 }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .help("Show transfers in the inspector")
+                .opacity(appearsActive ? 1 : 0.7)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .opacity(appearsActive ? 1 : 0.7)
-        .padding(.bottom, 18)
         .animation(.smooth, value: summary != nil)
     }
 }

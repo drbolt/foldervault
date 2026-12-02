@@ -39,6 +39,7 @@ final class BrowserModel {
     @ObservationIgnored private let client: DriveClient?
     @ObservationIgnored private let transfers: TransferQueue
     @ObservationIgnored var onError: ((any Error, String) -> Void)?
+    @ObservationIgnored var onDriveMutation: (() -> Void)?
 
     init(drive client: DriveClient?, transfers: TransferQueue) {
         self.client = client
@@ -203,6 +204,7 @@ final class BrowserModel {
                 if !files.isEmpty, let client {
                     for file in files { try await client.trash(fileID: file.id) }
                     drive.refreshAfterMutation()
+                    onDriveMutation?()
                 }
             } catch {
                 onError?(error, "Couldn't move the items to the trash")

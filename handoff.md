@@ -1,6 +1,6 @@
 # FolderVault — Handoff
 
-*Written 2026-12-01. Last source change: 2026-12-01.*
+*Written 2026-12-02. Last source change: 2026-12-02.*
 
 FolderVault is a native macOS 27 app (SwiftUI + SwiftData, Swift 6, strict concurrency) that backs up chosen folders to Google Drive on a schedule. It also has a two-pane Finder-style browser, with this Mac on the left and Google Drive on the right. It is a personal, single-user app: it isn't sold or listed anywhere, and it has no server of its own.
 
@@ -12,9 +12,9 @@ FolderVault is a native macOS 27 app (SwiftUI + SwiftData, Swift 6, strict concu
 
 | | |
 |---|---|
-| Version | **1.3 (build 4)**: `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.pbxproj` |
+| Version | **1.3.1 (build 5)**: `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in `project.pbxproj` |
 | Core tests | **45 tests in 5 suites, all passing** (`swift test`, run 2026-12-01) |
-| Last installer | `build/installer/FolderVault-1.2.dmg`, built 2026-11-23 (predates 1.3 changes; re-run `scripts/make-installer.sh` to package 1.3) |
+| Last installer | `build/installer/FolderVault-1.3.1.dmg` |
 | Notarization | **Not notarized.** This Mac has no `FolderVault` notarytool keychain profile, and the DMG has no stapled ticket. Other Macs will block the app on first open until the user clicks Open Anyway. |
 | Version control | GitHub: `https://github.com/drbolt/foldervault` |
 | Known bugs | No TODO/FIXME comments in the code, and no open issues tracked anywhere. |
@@ -68,7 +68,7 @@ Runtime data goes in `~/Library/Application Support/FolderVault/`: `FolderVault.
 - **App Sandbox is off and Hardened Runtime is on.** Without the sandbox, the app can back up any folder the user grants access to.
 - **Full `drive` scope.** The browser needs it to see and reorganize everything. The Google Cloud project must be **In production**, not Testing; in Testing, refresh tokens expire every 7 days and scheduled backups silently stop.
 - **The activity pill uses a hand-drawn `ProgressRing`, not `ProgressView`.** Inside the glass capsule, the AppKit spinner got an impossible minimum/maximum size as the pill came and went. AppKit then looped on window layout until the app crashed whenever a backup stopped or finished with the browser showing. Keep the SwiftUI ring. See the comment in [ActivityPill.swift](FolderVault/Transfers/ActivityPill.swift).
-- **The menu bar icon is drawn into an `NSImage` at 1.1× the menu bar font size**, because SwiftUI ignores size modifiers in a `MenuBarExtra` label. The icon set (`icloud.fill` idle, `arrow.triangle.2.circlepath.icloud.fill` syncing, `exclamationmark.icloud.fill` needs attention) is option **B** from `build/menubar-cloud-icons.png`. That sheet's "Current" row, `externaldrive.badge.icloud`, is the old icon.
+- **The menu bar icon uses `NSStatusItem` + `NSPopover` (`StatusBarController`), not `MenuBarExtra(.window)`**, so clicking the menu bar icon never activates the app or pulls the main window forward over other apps. The icon is drawn into an `NSImage` at 1.1× the menu bar font size (`icloud.fill` idle, `arrow.triangle.2.circlepath.icloud.fill` syncing, `exclamationmark.icloud.fill` needs attention), option **B** from `build/menubar-cloud-icons.png`.
 - **The inspector is at least 340 pt wide** so the toolbar search field (about 320 pt) doesn't hang over the browser.
 
 ---

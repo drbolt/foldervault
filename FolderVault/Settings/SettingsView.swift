@@ -101,18 +101,25 @@ private struct AccountSettings: View {
                                 Text(about.user.emailAddress ?? about.user.displayName ?? "—")
                             }
                         }
-                        if let usage = about.storageQuota.usage {
+                        if let usage = about.storageQuota.usage ?? about.storageQuota.usageInDrive {
                             LabeledContent("Storage used") {
                                 if let limit = about.storageQuota.limit, limit > 0 {
-                                    let ratio = Double(usage) / Double(limit)
+                                    let ratio = min(max(Double(usage) / Double(limit), 0), 1)
                                     VStack(alignment: .trailing, spacing: 4) {
-                                        Text("\(Formatting.bytes(usage)) of \(Formatting.bytes(limit))")
-                                        ProgressView(value: min(Double(usage), Double(limit)), total: Double(limit))
+                                        Text("\(Formatting.driveStorage(usage)) of \(Formatting.driveStorage(limit))")
+                                            .monospacedDigit()
+                                        ProgressView(value: ratio)
+                                            .progressViewStyle(.linear)
                                             .tint(ratio >= 0.95 ? .red : (ratio >= 0.85 ? .orange : .accentColor))
                                             .frame(width: 180)
+                                        if let driveUsage = about.storageQuota.usageInDrive, driveUsage != usage {
+                                            Text("\(Formatting.driveStorage(driveUsage)) in Drive")
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                        }
                                     }
                                 } else {
-                                    Text(Formatting.bytes(usage))
+                                    Text(Formatting.driveStorage(usage))
                                 }
                             }
                         }
